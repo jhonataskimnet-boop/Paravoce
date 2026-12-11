@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Feito pra você</title>
+<meta name="description" content="Um mini jogo com uma cartinha de amor no final.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --noite: #2b1033;
+    --noite-2: #43194a;
+    --rosa: #ff6b8f;
+    --rosa-claro: #ffb3c6;
+    --ouro: #ffd48a;
+    --papel: #fff1ee;
+    --tinta: #4a1d3f;
+    --ui: "Quicksand", system-ui, sans-serif;
+    --mao: "Caveat", "Segoe Script", cursive;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--ui);
+    color: var(--rosa-claro);
+    background: radial-gradient(120% 90% at 50% 0%, var(--noite-2), var(--noite) 70%);
+    overflow: hidden;
+    touch-action: none;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* HUD */
+  #hud {
+    position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0;
+    padding: 16px 20px; text-align: center; pointer-events: none;
+    opacity: 0; transition: opacity .4s;
+  }
+  #hud.on { opacity: 1; }
+  #barra { height: 6px; max-width: 360px; margin: 0 auto 10px; border-radius: 6px; background: rgba(255,255,255,.14); overflow: hidden; }
+  #barra i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--rosa), var(--ouro)); transition: width .35s ease; }
+  #contador { font-weight: 700; font-size: 14px; letter-spacing: .02em; }
+  #motivo { font-family: var(--mao); font-size: clamp(26px, 6vw, 36px); color: var(--ouro); min-height: 1.3em; margin-top: 4px; }
+  #motivo.pop { animation: pop .5s ease; }
+  @keyframes pop { from { transform: scale(.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  /* Telas */
+  .tela {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; gap: 18px; transition: opacity .6s;
+  }
+  .tela.off { opacity: 0; pointer-events: none; }
+  .tela h1 { font-family: var(--mao); font-weight: 700; font-size: clamp(48px, 12vw, 84px); line-height: 1; color: var(--rosa-claro); }
+  .tela p { max-width: 34ch; font-size: 17px; line-height: 1.5; }
+  .botao {
+    font: 700 17px var(--ui); color: var(--noite); background: var(--rosa);
+    border: 0; border-radius: 999px; padding: 14px 34px; cursor: pointer;
+    box-shadow: 0 6px 0 #b83c5f; transition: transform .1s, box-shadow .1s;
+  }
+  .botao:active { transform: translateY(4px); box-shadow: 0 2px 0 #b83c5f; }
+  .botao:focus-visible { outline: 3px solid var(--ouro); outline-offset: 3px; }
+
+  /* Carta */
+  #carta-tela { overflow-y: auto; justify-content: flex-start; padding-top: max(32px, env(safe-area-inset-top, 0px)); }
+  #carta {
+    background: var(--papel); color: var(--tinta); border-radius: 6px;
+    padding: 34px 30px; width: min(92vw, 520px); text-align: left; margin: auto 0;
+    box-shadow: 0 18px 50px rgba(0,0,0,.45); transform: rotate(-1deg);
+  }
+  #carta h2 { font-family: var(--mao); font-size: 40px; font-weight: 700; margin-bottom: 12px; }
+  #carta p { font-family: var(--mao); font-size: 26px; line-height: 1.3; margin-bottom: 12px; max-width: none; }
+  #carta .ass { text-align: right; font-size: 32px; font-weight: 700; margin: 18px 0 0; }
+  #carta-tela .botao { margin: 8px 0 24px; flex: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #motivo.pop { animation: none; }
+    .tela, #hud, #barra i { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="jogo"></canvas>
+
+<div id="hud">
+  <div id="barra"><i id="progresso"></i></div>
+  <div id="contador"></div>
+  <div id="motivo" aria-live="polite"></div>
+</div>
+
+<section class="tela" id="inicio">
+  <h1 id="titulo-inicio"></h1>
+  <p>Pegue os corações com o envelope. Arraste o dedo (ou use as setas) e descubra o que eu guardei pra você.</p>
+  <button class="botao" id="jogar">Jogar</button>
+</section>
+
+<section class="tela off" id="carta-tela">
+  <article id="carta"></article>
+  <button class="botao" id="de-novo">Jogar de novo</button>
+</section>
+
+<script>
+/* ==========================================================
+   PERSONALIZE AQUI: troque os textos abaixo pelos seus.
+   ========================================================== */
+const CONFIG = {
+  para: "Raely❤️",
+  de: "Jhonatas",
+  // Cada coração pego mostra um motivo. A meta é o número de motivos.
+  motivos: [
+    "Seu sorriso",
+    "Seu abraço",
+    "Seu jeito de rir",
+    "Como você cuida de mim",
+    "Seu olhar",
+    "Nossas conversas longas",
+    "Sua paciência comigo",
+    "Seu cheiro",
+    "Como o tempo voa ao seu lado",
+    "Simplesmente você"
+  ],
+  carta: [
+    "Eu poderia te dizer “meu coração é seu” de mil jeitos, mas quis fazer diferente: construí esse joguinho só pra você.",
+    "Cada coração que você pegou é um motivo real. E olha que ainda ficaram muitos de fora, porque a lista não cabe aqui.",
+    "Obrigado(a) por existir na minha vida e por tornar os dias comuns tão especiais.",
+    "Eu sou a melhor versão de mim quando estou com você. Meu coração é seu, hoje e sempre."
+  ]
+};
+/* ========================================================== */
+
+const canvas = document.getElementById("jogo");
+const ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+const META = CONFIG.motivos.length;
+
+let W, H, dpr;
+function ajustar() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener("resize", ajustar);
+ajustar();
+
+const player = { x: W / 2, alvo: W / 2, w: 96, h: 60 };
+let coracoes = [], brilhos = [], pegos = 0, rodando = false, ultimo = 0, tempoSpawn = 0, teclas = {};
+
+function desenharCoracao(x, y, s, cor, rot) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(rot || 0); ctx.scale(s, s);
+  ctx.beginPath();
+  ctx.moveTo(0, -0.3);
+  ctx.bezierCurveTo(0, -0.95, -1, -0.95, -1, -0.2);
+  ctx.bezierCurveTo(-1, 0.4, -0.3, 0.7, 0, 1);
+  ctx.bezierCurveTo(0.3, 0.7, 1, 0.4, 1, -0.2);
+  ctx.bezierCurveTo(1, -0.95, 0, -0.95, 0, -0.3);
+  ctx.fillStyle = cor; ctx.fill();
+  ctx.restore();
+}
+
+function desenharEnvelope() {
+  const x = player.x - player.w / 2, y = H - player.h - 36 - 8, w = player.w, h = player.h;
+  ctx.fillStyle = "#fff1ee";
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill();
+  ctx.strokeStyle = "#e9a5b8"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x + 2, y + 3); ctx.lineTo(player.x, y + h * 0.62); ctx.lineTo(x + w - 2, y + 3); ctx.stroke();
+  desenharCoracao(player.x, y + h * 0.5, 7, "#ff6b8f");
+}
+
+function novoCoracao() {
+  const s = 12 + Math.random() * 10;
+  coracoes.push({
+    x: s + Math.random() * (W - s * 2), y: -30, s,
+    v: 110 + Math.random() * 90 + pegos * 6,
+    rot: (Math.random() - .5) * .6,
+    cor: Math.random() < .25 ? "#ffd48a" : (Math.random() < .5 ? "#ff6b8f" : "#ffb3c6")
+  });
+}
+
+function faiscar(x, y) {
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 120;
+    brilhos.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, t: 0 });
+  }
+}
+
+function pegou() {
+  pegos++;
+  $("progresso").style.width = (pegos / META * 100) + "%";
+  $("contador").textContent = pegos + " de " + META;
+  const m = $("motivo");
+  m.textContent = CONFIG.motivos[pegos - 1];
+  m.classList.remove("pop"); void m.offsetWidth; m.classList.add("pop");
+  if (pegos >= META) { rodando = false; setTimeout(mostrarCarta, 1100); }
+}
+
+function atualizar(dt) {
+  const vel = 520;
+  if (teclas.ArrowLeft || teclas.a) player.alvo -= vel * dt;
+  if (teclas.ArrowRight || teclas.d) player.alvo += vel * dt;
+  player.alvo = Math.max(player.w / 2, Math.min(W - player.w / 2, player.alvo));
+  player.x += (player.alvo - player.x) * Math.min(1, dt * 14);
+
+  tempoSpawn -= dt;
+  if (rodando && tempoSpawn <= 0) { novoCoracao(); tempoSpawn = 0.55 + Math.random() * 0.5; }
+
+  const topo = H - player.h - 44;
+  coracoes = coracoes.filter(c => {
+    c.y += c.v * dt;
+    const dentro = c.y > topo && c.y < topo + player.h && Math.abs(c.x - player.x) < player.w / 2;
+    if (dentro && rodando) { faiscar(c.x, c.y); pegou(); return false; }
+    return c.y < H + 40;
+  });
+  brilhos = brilhos.filter(b => { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 300 * dt; return b.t < .6; });
+}
+
+function desenhar() {
+  ctx.clearRect(0, 0, W, H);
+  coracoes.forEach(c => desenharCoracao(c.x, c.y, c.s, c.cor, c.rot));
+  brilhos.forEach(b => { ctx.globalAlpha = 1 - b.t / .6; desenharCoracao(b.x, b.y, 4, "#ffd48a"); });
+  ctx.globalAlpha = 1;
+  desenharEnvelope();
+}
+
+function loop(t) {
+  const dt = Math.min((t - ultimo) / 1000, 0.05); ultimo = t;
+  atualizar(dt); desenhar();
+  requestAnimationFrame(loop);
+}
+
+function comecar() {
+  pegos = 0; coracoes = []; brilhos = []; tempoSpawn = 0.3; rodando = true;
+  $("progresso").style.width = "0%";
+  $("contador").textContent = "0 de " + META;
+  $("motivo").textContent = "";
+  $("hud").classList.add("on");
+  $("inicio").classList.add("off");
+  $("carta-tela").classList.add("off");
+}
+
+function mostrarCarta() {
+  const c = $("carta");
+  c.innerHTML = "";
+  const h = document.createElement("h2"); h.textContent = "Para " + CONFIG.para + ","; c.appendChild(h);
+  CONFIG.carta.forEach(txt => { const p = document.createElement("p"); p.textContent = txt; c.appendChild(p); });
+  const a = document.createElement("p"); a.className = "ass"; a.textContent = "Com amor, " + CONFIG.de; c.appendChild(a);
+  $("hud").classList.remove("on");
+  $("carta-tela").classList.remove("off");
+}
+
+// Entrada: toque/mouse e teclado
+addEventListener("pointermove", e => { player.alvo = e.clientX; });
+addEventListener("pointerdown", e => { player.alvo = e.clientX; });
+addEventListener("keydown", e => { teclas[e.key] = true; });
+addEventListener("keyup", e => { teclas[e.key] = false; });
+
+$("titulo-inicio").textContent = "Para " + CONFIG.para;
+$("jogar").addEventListener("click", comecar);
+$("de-novo").addEventListener("click", comecar);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
